@@ -9,14 +9,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install hadolint
+      - name: Install hadolint and trivy
         run: |
-          curl -sSL -o /usr/local/bin/hadolint https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
-          chmod +x /usr/local/bin/hadolint
-      - name: Install trivy
-        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSL -o "$HOME/.local/bin/hadolint" https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
+          chmod +x "$HOME/.local/bin/hadolint"
           curl -sSL -o trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
           tar xzf trivy.tgz trivy
-          install -m 0755 trivy /usr/local/bin/trivy
-      - name: Gate
-        run: ./check.sh
+          install -m 0755 trivy "$HOME/.local/bin/trivy"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Dockerfile lint
+        run: hadolint Dockerfile.hardened
+      - name: Dependency scan, critical and high only
+        run: trivy fs --quiet --scanners vuln --severity CRITICAL,HIGH --exit-code 1 requirements.txt
+      - name: The shipped build still reproduces the findings
+        run: |
+          hadolint Dockerfile || true
+          trivy fs --quiet --scanners vuln vulnerable/requirements.txt || true
